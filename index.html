@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucky Lounge</title>
+<meta name="claude:search" content="Lucky Lounge is a casino-style game app played with free, fake chips: blackjack, Texas Hold'em, roulette, six slot machines and three card poker. Players claim daily chips, buy table themes in a shop and can open a How to play guide on every game. It looks like a red and gold Vegas lounge with felt tables and glowing slot cabinets.">
+<meta name="description" content="Casino games played with free, fake chips. No real money.">
+<meta name="theme-color" content="#140B05">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lucky Lounge">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Inter:wght@400;500;600;700;800&family=Lexend:wght@400;600&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="stage"><div id="frame"><div id="app"><noscript><p class="noscript">Lucky Lounge needs JavaScript turned on.</p></noscript></div></div></div>
+<script src="runtime.js"></script>
+<script src="screens.js"></script>
+<script>
+  APP.start();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+</script>
+</body>
+</html>
