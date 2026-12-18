@@ -42,9 +42,21 @@ and works without internet.
 
 HOW IT WORKS
 ------------
-- You start with 12,450 chips. Claim 2,500 free chips every 24 hours
+- You start with 12,450 chips. Claim 3,500 free chips every 5 hours
   on the Daily screen. There is no limit on how many you keep.
 - One chip balance is shared by every game and saved on your device.
+  Chips you put on a table leave your total straight away.
+- The Shop sells table themes (they change the felt and rails on
+  Blackjack, Poker, Roulette and 3 Card Poker) and chip designs
+  (they recolour every chip). Bought items switch on straight away.
+- Table limits: Blackjack 10 to 100,000 a hand. Roulette up to 10,000
+  on one number and 100,000 on each outside bet. Poker seats you with up
+  to 20,000 chips; the rest stays in your total and tops you back up.
+- You can never bet more chips than you have. Bets of 1,000 or more that
+  use half your chips or more ask first (switch this off in Settings:
+  Ask before big bets).
+- Settings > Admin code opens the admin tools (add chips, make free
+  chips ready, unlock shop items). The code is checked on the device.
 - Accessibility: the dyslexia-friendly fonts and Reduce motion
   switch apply to the whole app.
 - Every game uses fair, random results with real casino odds:

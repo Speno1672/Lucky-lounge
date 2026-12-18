@@ -18,15 +18,21 @@
   };
 
   // ---------- one chip balance for the whole app ----------
+  // saved numbers are checked, so a damaged save can't break the app
+  var safeNum = function (v, d) { v = Number(v); return isFinite(v) && v >= 0 ? Math.round(v) : d; };
+  var MAX_CHIPS = 1000000000000000;
   var Bank = APP.Bank = {
-    balance: store.get('balance', 12450),
-    lastClaim: store.get('lastClaim', 0),
-    daily: 2500,
+    balance: Math.min(MAX_CHIPS, safeNum(store.get('balance', 12450), 12450)),
+    lastClaim: safeNum(store.get('lastClaim', 0), 0),
+    max: MAX_CHIPS,
+    daily: 3500,
+    period: 5 * 3600000,
     set: function (v) {
-      v = Math.max(0, Math.round(Number(v) || 0));
+      v = Math.min(MAX_CHIPS, Math.max(0, Math.round(Number(v) || 0)));
       if (v !== this.balance) { this.balance = v; store.set('balance', v); }
     },
-    msLeft: function () { return this.lastClaim ? Math.max(0, this.lastClaim + 86400000 - Date.now()) : 0; },
+    msLeft: function () { return this.lastClaim ? Math.max(0, Math.min(this.period, this.lastClaim + this.period - Date.now())) : 0; },
+    resetTimer: function () { this.lastClaim = 0; store.set('lastClaim', 0); },
     ready: function () { return this.msLeft() === 0; },
     claim: function () {
       if (!this.ready()) return false;
@@ -50,6 +56,7 @@
   DCLogic.prototype.setState = function (update, cb) {
     var patch = typeof update === 'function' ? update(this.state, this.props) : update;
     if (patch) this.state = Object.assign({}, this.state, patch);
+    APP.syncBank(this);
     APP.requestRender(this);
     if (cb) Promise.resolve().then(cb);
   };
@@ -163,23 +170,69 @@
   var handlers = [];
   var appEl, frameEl, stageEl;
   var fmt = function (n) { return Number(n).toLocaleString('en-GB'); };
+  // headers have room for about six characters, so big piles show like social casino apps: 123.4K, 1.25M
+  APP.fmtChips = function (n) {
+    n = Math.max(0, Math.round(Number(n) || 0));
+    if (n < 100000) return fmt(n);
+    if (n < 1000000) return Math.floor(n / 100) / 10 + 'K';
+    if (n < 1000000000) { var m = n / 1000000; return (m >= 100 ? Math.floor(m) : Math.floor(m * (m >= 10 ? 10 : 100)) / (m >= 10 ? 10 : 100)) + 'M'; }
+    return Math.floor(n / 100000000) / 10 + 'B';
+  };
 
   // where each game keeps your chips
+  // held = chips that are still yours but not in the number shown (a bet not dealt yet, or a win the reels are about to show)
+  function plain() {
+    return { held: function () { return 0; }, get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } };
+  }
+  function withHeld(held, release) {
+    return {
+      held: held,
+      get: function (s) { return s.balance + held(s); },
+      set: function (inst, v) {
+        var h = held(inst.state);
+        if (v >= h) { inst.state.balance = v - h; return; }
+        inst.state = Object.assign({}, inst.state, release(inst.state), { balance: v });
+      }
+    };
+  }
+  var sumBets = function (b) { var t = 0; for (var k in b) if (Object.prototype.hasOwnProperty.call(b, k)) t += b[k]; return t; };
   var BANK = {
-    Blackjack: { get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } },
-    Roulette: { get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } },
-    Slots: { get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } },
-    ThreeCardPoker: { get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } },
-    Shop: { get: function (s) { return s.balance; }, set: function (inst, v) { inst.state.balance = v; } },
-    Poker: { get: function (s) { return s.players[0].chips; }, set: function (inst, v) { inst.state.players[0].chips = v; } }
+    Blackjack: withHeld(function (s) { return s.phase === 'bet' ? (s.bet || 0) : 0; }, function () { return { bet: 0 }; }),
+    Roulette: withHeld(function (s) { return s.spinning ? (s.pending || 0) : sumBets(s.bets || {}); }, function () { return { bets: {} }; }),
+    Slots: withHeld(function (s) { return s.spinning ? (s.pending || 0) : 0; }, function () { return {}; }),
+    ThreeCardPoker: plain(),
+    Shop: plain(),
+    Poker: {
+      get: function (s) { return s.players[0].chips + (s.reserve || 0); },
+      set: function (inst, v) {
+        var me = inst.state.players[0];
+        if (v >= me.chips) { inst.state.reserve = v - me.chips; return; }
+        me.chips = v; inst.state.reserve = 0;
+      }
+    }
   };
+  // pass on only what changed, so a game finishing in the background never undoes chips added elsewhere
+  APP.syncBank = function (inst) {
+    var name = inst && inst.__screen, bank = name && BANK[name];
+    if (!bank || !inst.state) return;
+    var now = bank.get(inst.state);
+    if (typeof inst.__banked !== 'number') { inst.__banked = now; return; }
+    if (now !== inst.__banked) { Bank.set(Bank.balance + (now - inst.__banked)); inst.__banked = now; }
+  };
+  function alignBank(inst) {
+    var bank = BANK[inst.__screen];
+    if (!bank) return;
+    if (bank.get(inst.state) !== Bank.balance) bank.set(inst, Bank.balance);
+    inst.__banked = bank.get(inst.state);
+  }
   // a fresh start for games that deal straight away, using your saved chips
   var FIRST = {
-    Blackjack: function (inst) { inst.state = inst.startRound({ balance: Bank.balance, bet: 100, shoe: [] }); },
+    Blackjack: function (inst) { inst.state = inst.fresh(Bank.balance); },
+    Roulette: function (inst) { inst.state = Object.assign({}, inst.state, { bets: {}, balance: Bank.balance, status: 'Place your bets' }); },
     Poker: function (inst) {
       var players = inst.state.players.map(function (p) { return Object.assign({}, p); });
       players[0].chips = Bank.balance;
-      inst.state = Object.assign(inst.newHand({ players: players, dealerPos: 3 }), { raise: 200 });
+      inst.state = inst.sitDown({ players: players, dealerPos: 3, reserve: 0 });
     }
   };
   var SAVED = { Settings: 1, Accessibility: 1, Shop: 1 };
@@ -194,14 +247,60 @@
     if (!def.tpl) { def.tpl = document.createElement('template'); def.tpl.innerHTML = def.template; }
     var Logic = def.make();
     var inst = new Logic({});
+    inst.__screen = name;
     if (SAVED[name]) {
       var saved = store.get('screen:' + name, null);
       if (saved) inst.state = Object.assign({}, inst.state, saved, { overlay: null, help: false });
     }
     if (FIRST[name]) FIRST[name](inst);
+    alignBank(inst);
     instances[name] = inst;
     return inst;
   }
+  // "Ask before big bets": a bet of 1,000 or more that is at least half of your chips asks first
+  var confirmOpen = false;
+  APP.confirmBet = function (amount, have, go) {
+    var settings = store.get('screen:Settings', null) || {};
+    if (settings.confirm === false || amount < 1000 || amount < have * 0.5 || !frameEl) { go(); return; }
+    if (confirmOpen) return;
+    confirmOpen = true;
+    var pct = Math.round(amount / Math.max(1, have) * 100);
+    var box = document.createElement('div');
+    box.className = 'll-modal';
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'llm-title');
+    box.setAttribute('aria-describedby', 'llm-text');
+    box.innerHTML = '<div class="ll-card"><h2 id="llm-title">Big bet</h2><p id="llm-text"></p>' +
+      '<div class="ll-row"><button type="button" class="ll-no">Cancel</button><button type="button" class="ll-yes">Place bet</button></div>' +
+      '<p class="ll-note">Turn this off in Settings: Ask before big bets.</p></div>';
+    box.querySelector('#llm-text').textContent = 'You\u2019re about to bet ' + fmt(amount) + ' chips. That\u2019s ' + (pct >= 100 ? 'all' : pct + '%') + ' of your chips.';
+    var close = function (yes) {
+      if (!confirmOpen) return;
+      confirmOpen = false;
+      document.removeEventListener('keydown', onKey);
+      if (box.parentNode) box.parentNode.removeChild(box);
+      if (yes) go();
+    };
+    var onKey = function (e) { if (e.key === 'Escape') close(false); };
+    box.querySelector('.ll-no').addEventListener('click', function () { close(false); });
+    box.querySelector('.ll-yes').addEventListener('click', function () { close(true); });
+    box.addEventListener('click', function (e) { if (e.target === box) close(false); });
+    document.addEventListener('keydown', onKey);
+    frameEl.appendChild(box);
+    try { box.querySelector('.ll-yes').focus(); } catch (e) { /* no focus */ }
+  };
+  // a short "free chips in 2h 10m" line for the out-of-chips notes in each game
+  APP.restockText = function () {
+    if (Bank.ready()) return fmt(Bank.daily) + ' free chips are ready';
+    var left = Bank.msLeft();
+    return 'Free chips in ' + Math.floor(left / 3600000) + 'h ' + Math.floor(left % 3600000 / 60000) + 'm';
+  };
+  // for tests and troubleshooting: what is on screen right now
+  APP.peek = function () { return { name: current, state: instances[current] ? instances[current].state : null }; };
+
+  // drop a screen so it reloads from saved data next time (used by the admin tools)
+  APP.forget = function (name) { delete instances[name]; };
 
   APP.requestRender = function (inst) {
     if (!current || instances[current] !== inst) return;
@@ -220,6 +319,45 @@
     calm = !!a.motion;
   }
 
+  var looksSource = null;
+  APP.looks = function () {
+    if (!looksSource && APP.screens.Shop) looksSource = APP.screens.Shop.make().prototype;
+    return looksSource ? { themes: looksSource.themeList(), chips: looksSource.chipList() } : { themes: [], chips: [] };
+  };
+  APP.themeVars = function (t) {
+    if (!t || t.original || !t.felt) return {};
+    return {
+      '--felt-hi': t.felt[0], '--felt': t.felt[1], '--felt-lo': t.felt[2],
+      '--rail-1': t.rail[0], '--rail-2': t.rail[1], '--rail-3': t.rail[2], '--rail-4': t.rail[3], '--rail-5': t.rail[4],
+      '--trim': t.trim, '--rail-glow': t.glow || 'transparent'
+    };
+  };
+  APP.chipVars = function (c) {
+    var out = {};
+    if (!c) return out;
+    out['--chip-inlay'] = c.inlay;
+    out['--chip-sheen'] = c.sheen || 'none';
+    for (var k in c.denoms) {
+      if (!Object.prototype.hasOwnProperty.call(c.denoms, k)) continue;
+      out['--chip-' + k] = c.denoms[k][0]; out['--chip-' + k + '-e'] = c.denoms[k][1]; out['--chip-' + k + '-t'] = c.denoms[k][2];
+    }
+    return out;
+  };
+  var lookKeys = [];
+  APP.applyLook = function () {
+    var shop = instances.Shop ? instances.Shop.state : store.get('screen:Shop', null) || {};
+    var L = APP.looks();
+    var find = function (list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; };
+    var vars = Object.assign({}, APP.themeVars(find(L.themes, shop.themeOn || 'classic')), APP.chipVars(find(L.chips, shop.chipOn || 'classic')));
+    var root = document.documentElement;
+    var th = find(L.themes, shop.themeOn || 'classic'), ch = find(L.chips, shop.chipOn || 'classic');
+    root.classList.toggle('shiny-rails', !!(th && th.shiny));
+    root.classList.toggle('shiny-chips', !!(ch && ch.shiny));
+    lookKeys.forEach(function (k) { if (!(k in vars)) root.style.removeProperty(k); });
+    lookKeys = Object.keys(vars);
+    lookKeys.forEach(function (k) { root.style.setProperty(k, vars[k]); });
+  };
+
   function layout() {
     var wide = current === 'Desktop';
     document.body.classList.toggle('wide', wide);
@@ -234,12 +372,14 @@
     if (!current) return;
     var def = APP.screens[current], inst = getInstance(current);
     var vals = inst.renderVals ? inst.renderVals() : {};
+    if (typeof vals.balance === 'string' && /^[\d,]+$/.test(vals.balance)) vals.balance = APP.fmtChips(Number(vals.balance.replace(/,/g, '')));
     var ready = Bank.ready();
     var left = Bank.msLeft();
     var globals = {
-      bank: fmt(Bank.balance),
-      dailyTitle: ready ? fmt(Bank.daily) + ' free chips are ready' : 'Next free chips in ' + Math.floor(left / 3600000) + 'h ' + Math.floor(left % 3600000 / 60000) + 'm',
-      dailyCta: ready ? 'Claim' : 'View'
+      bank: APP.fmtChips(Bank.balance),
+      dailyTitle: ready ? fmt(Bank.daily) + ' free chips are ready' : 'Next ' + fmt(Bank.daily) + ' chips in ' + Math.floor(left / 3600000) + 'h ' + Math.floor(left % 3600000 / 60000) + 'm',
+      dailyCta: ready ? 'Claim' : 'View',
+      restockText: APP.restockText()
     };
     var scope = new Scope(Object.assign(globals, vals), null);
     var ctx = { handlers: [] };
@@ -248,20 +388,19 @@
     for (var i = 0; i < nodes.length; i++) holder.appendChild(nodes[i]);
     morph(appEl, holder);
     handlers = ctx.handlers;
-    var bank = BANK[current];
-    if (bank) Bank.set(bank.get(inst.state));
+    APP.syncBank(inst);
     if (SAVED[current]) {
-      var keep = Object.assign({}, inst.state); delete keep.overlay; delete keep.help;
+      var keep = Object.assign({}, inst.state); delete keep.overlay; delete keep.help; delete keep.flash;
       store.set('screen:' + current, keep);
     }
     if (current === 'Accessibility') applyAccessibility();
+    if (current === 'Shop') APP.applyLook();
   }
 
   function show(name) {
     current = resolve(name);
     var inst = getInstance(current);
-    var bank = BANK[current];
-    if (bank && bank.get(inst.state) !== Bank.balance) bank.set(inst, Bank.balance);
+    alignBank(inst);
     while (appEl.firstChild) appEl.removeChild(appEl.firstChild);
     layout();
     render();
@@ -281,9 +420,13 @@
   }
 
   function dispatch(type, e) {
+    // draw any waiting change first, so a very fast tap always uses up-to-date buttons and amounts
+    if (type === 'click' && APP._pending) { APP._pending = false; render(); }
     var el = e.target;
+    if (!appEl.contains(el)) return false;
     while (el && el !== appEl && !(el.getAttribute && el.getAttribute('data-on-' + type) !== null)) el = el.parentNode;
     if (!el || el === appEl) return false;
+    if (el.disabled) return false;
     var fn = handlers[Number(el.getAttribute('data-on-' + type))];
     if (fn) { fn(e); return true; }
     return false;
@@ -294,6 +437,7 @@
     frameEl = document.getElementById('frame');
     appEl = document.getElementById('app');
     applyAccessibility();
+    APP.applyLook();
     appEl.addEventListener('click', function (e) {
       var a = e.target.closest ? e.target.closest('a[href]') : null;
       if (a) {

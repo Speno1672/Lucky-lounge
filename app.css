@@ -2,6 +2,19 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 @keyframes ggShine{to{background-position:200% 0}}
 .gold-text{background:linear-gradient(90deg,#FFE9A3,#F2B52E 30%,#FFF7DA 50%,#E09A0B 70%,#FFE9A3);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #4A2400);animation:ggShine 4s linear infinite}
 @media (prefers-reduced-motion:reduce){.gold-text{animation:none}}
+.chip{position:relative;background:var(--chip-sheen,none),radial-gradient(circle closest-side,var(--c) 0 50%,var(--chip-inlay,#F4EBD0) 51% 57%,var(--c) 58% 72%,transparent 73%),repeating-conic-gradient(var(--c) 0deg 22.5deg,var(--e) 22.5deg 45deg);color:var(--t)}
+.chip-10{--c:var(--chip-10,#2F6FDB);--e:var(--chip-10-e,#FFFFFF);--t:var(--chip-10-t,#FFFFFF)}
+.chip-50{--c:var(--chip-50,#1F9E6E);--e:var(--chip-50-e,#FFFFFF);--t:var(--chip-50-t,#FFFFFF)}
+.chip-100{--c:var(--chip-100,#D7263D);--e:var(--chip-100-e,#FFFFFF);--t:var(--chip-100-t,#FFFFFF)}
+.chip-500{--c:var(--chip-500,#141414);--e:var(--chip-500-e,#FFFFFF);--t:var(--chip-500-t,#FFFFFF)}
+.chip-1k{--c:var(--chip-1k,#FFC93C);--e:var(--chip-1k-e,#8A5A00);--t:var(--chip-1k-t,#2A1600)}
+.chip-5k{--c:var(--chip-5k,#7A1FD1);--e:var(--chip-5k-e,#FFD54A);--t:var(--chip-5k-t,#FFFFFF)}
+@keyframes llGlint{0%,45%{background-position:170% 0}100%{background-position:-70% 0}}
+.shiny-chips .chip::after,.shiny .chip::after{content:'';position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,rgba(255,255,255,0) 42%,rgba(255,252,235,.7) 49%,rgba(255,255,255,0) 56%) no-repeat;background-size:260% 100%;animation:llGlint 2.8s ease-in-out infinite;pointer-events:none}
+.shiny-chips .matte .chip::after{content:none}
+.shiny-rails .table-rail::before,.table-rail.shiny::before{content:'';position:absolute;inset:calc(-1 * var(--rail-w,12px));padding:var(--rail-w,12px);border-radius:inherit;background:linear-gradient(110deg,rgba(255,255,255,0) 40%,rgba(255,250,225,.95) 50%,rgba(255,255,255,0) 60%) no-repeat;background-size:260% 100%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;animation:llGlint 3.6s ease-in-out infinite;pointer-events:none;z-index:4}
+.shiny-rails .table-rail.matte::before{content:none}
+@media (prefers-reduced-motion:reduce){.chip::after,.table-rail::before{animation:none!important}}
 button:disabled{cursor:not-allowed}
 .tex-felt{background-image:url(assets/felt.png);background-size:192px 192px;mix-blend-mode:overlay;opacity:.5}
 .tex-grain{background-image:url(assets/grain.png);background-size:192px 192px;mix-blend-mode:overlay;opacity:.45}
@@ -33,3 +46,14 @@ button{touch-action:manipulation}
 .a11y-atkinson #app,.a11y-atkinson #app *:not(svg):not(svg *){font-family:'Atkinson Hyperlegible',Inter,sans-serif!important}
 .a11y-calm #app *,.a11y-calm #app *::before,.a11y-calm #app *::after{animation:none!important;transition:none!important}
 .noscript{padding:24px;font:16px Inter,sans-serif}
+.ll-modal{position:absolute;inset:0;z-index:100;background:rgba(10,5,2,.74);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.ll-card{width:100%;max-width:330px;padding:22px;box-sizing:border-box;border-radius:22px;background:#24160B;border:2px solid #FFC93C;box-shadow:0 20px 50px rgba(0,0,0,.6);color:#FFF4DC;font-family:Inter,system-ui,sans-serif;text-align:center}
+.ll-card h2{margin:0 0 8px;font:800 26px 'Bricolage Grotesque',Inter,sans-serif;color:#FFC93C}
+.ll-card p{margin:0;font-size:16px;line-height:1.45}
+.ll-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.ll-row button{height:52px;border-radius:16px;font:800 16px Inter,system-ui,sans-serif;cursor:pointer}
+.ll-no{border:2px solid #8A6A2A;background:transparent;color:#FFF4DC}
+.ll-yes{border:0;background:linear-gradient(180deg,#FFE58A,#FFC93C 45%,#E09A0B);color:#2A1600;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 3px 0 #7A4A00}
+.ll-card .ll-note{margin-top:12px;font-size:12px;color:#D2BC92}
+.a11y-lexend .ll-card,.a11y-lexend .ll-card *{font-family:Lexend,Inter,sans-serif!important}
+.a11y-atkinson .ll-card,.a11y-atkinson .ll-card *{font-family:'Atkinson Hyperlegible',Inter,sans-serif!important}
